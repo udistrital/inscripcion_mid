@@ -581,8 +581,9 @@ func NuevoTercero(data []byte) (APIResponseDTO requestresponse.APIResponse) {
 			"Id": 2,
 		}
 		guardarpersona := map[string]interface{}{
-			"NombreCompleto":      tercero["NombreCompleto"],
-			"Activo":              true,
+			"NombreCompleto": tercero["NombreCompleto"],
+			// sga_documentacion#919: la empresa se crea inactiva;
+			"Activo":              false,
 			"LugarOrigen":         tercero["Pais"].(map[string]interface{})["Id"].(float64),
 			"TipoContribuyenteId": TipoContribuyenteId, // Persona natural actualmente tiene ese id en el api
 		}
