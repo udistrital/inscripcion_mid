@@ -832,21 +832,40 @@ func ActualizarInfoContact(data []byte) (APIResponseDTO requestresponse.APIRespo
 			var getInfoComp map[string]interface{}
 			id := InfoComplementaria["Id"].(float64)
 			if id > 0 {
+				// Trazabilidad (sga_documentacion#918): no se sobrescribe el registro histórico
 				errGetInfoComp := request.GetJson(beego.AppConfig.String("TercerosService")+"info_complementaria_tercero/"+fmt.Sprintf("%.f", id), &getInfoComp)
 				if errGetInfoComp == nil && getInfoComp["Status"] != "404" && getInfoComp["Status"] != "400" {
-					putInfoComp := getInfoComp
-					revertPuts = append(revertPuts, getInfoComp)
-					putInfoComp["TerceroId"] = InfoComplementaria["TerceroId"]
-					putInfoComp["InfoComplementariaId"] = InfoComplementaria["InfoComplementariaId"]
-					putInfoComp["Dato"] = InfoComplementaria["Dato"].(string)
-					putInfoComp["Activo"] = InfoComplementaria["Activo"]
-					var resp map[string]interface{}
-					errPutInfoComp := request.SendJson(beego.AppConfig.String("TercerosService")+"info_complementaria_tercero/"+fmt.Sprintf("%.f", id), "PUT", &resp, putInfoComp)
-					if errPutInfoComp == nil && resp["Status"] != "404" && resp["Status"] != "400" {
-						respuestas = append(respuestas, resp)
+					// Copia inmutable del original para la reversión
+					original := make(map[string]interface{}, len(getInfoComp))
+					for clave, valor := range getInfoComp {
+						original[clave] = valor
+					}
+					revertPuts = append(revertPuts, original)
+
+					nuevoInfoComp := map[string]interface{}{
+						"TerceroId":            InfoComplementaria["TerceroId"],
+						"InfoComplementariaId": InfoComplementaria["InfoComplementariaId"],
+						"Dato":                 InfoComplementaria["Dato"].(string),
+						"Activo":               true,
+					}
+					var respNuevo map[string]interface{}
+					errPostInfoComp := request.SendJson(beego.AppConfig.String("TercerosService")+"info_complementaria_tercero", "POST", &respNuevo, nuevoInfoComp)
+					if errPostInfoComp == nil && respNuevo["Status"] != "404" && respNuevo["Status"] != "400" {
+						inactivePosts = append(inactivePosts, respNuevo)
+						respuestas = append(respuestas, respNuevo)
+
+						getInfoComp["Activo"] = false
+						var resp map[string]interface{}
+						errPutInfoComp := request.SendJson(beego.AppConfig.String("TercerosService")+"info_complementaria_tercero/"+fmt.Sprintf("%.f", id), "PUT", &resp, getInfoComp)
+						if errPutInfoComp == nil && resp["Status"] != "404" && resp["Status"] != "400" {
+							respuestas = append(respuestas, resp)
+						} else {
+							algoFallo = true
+							APIResponseDTO = requestresponse.APIResponseDTO(false, 400, nil, errPutInfoComp.Error())
+						}
 					} else {
 						algoFallo = true
-						APIResponseDTO = requestresponse.APIResponseDTO(false, 400, nil, errPutInfoComp.Error())
+						APIResponseDTO = requestresponse.APIResponseDTO(false, 400, nil, errPostInfoComp.Error())
 					}
 				} else {
 					algoFallo = true
