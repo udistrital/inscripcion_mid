@@ -114,7 +114,8 @@ func GetUniversidadInfo(idUniversidad string) (APIResponseDTO requestresponse.AP
 	partes := strings.Split(idUniversidad, "-")
 	numeroNit := partes[0]
 
-	endpoit := "datos_identificacion?query=TipoDocumentoId__Id:7,Activo:true,Numero:" + numeroNit
+	// Se modifica query para incluir personas juridicas inactivas
+	endpoit := "datos_identificacion?query=TipoDocumentoId__Id:7,Numero:" + numeroNit
 
 	//GET que asocia el nit con la universidad
 	errNit := request.GetJson(beego.AppConfig.String("TercerosService")+endpoit, &universidad)
@@ -576,16 +577,31 @@ func NuevoTercero(data []byte) (APIResponseDTO requestresponse.APIResponse) {
 	var datosComplementarios []models.InfoComplementaria
 
 	if err := json.Unmarshal(data, &tercero); err == nil {
-		//beego.Info(tercero)
-		TipoContribuyenteId := map[string]interface{}{
-			"Id": 2,
+		// Si ya existe una identificación con ese número se devuelve el tercero existente en lugar de crear un duplicado.
+		var identificacionExistente []map[string]interface{}
+		errConsultaNit := request.GetJson(beego.AppConfig.String("TercerosService")+"datos_identificacion?query=TipoDocumentoId__Id:7,Numero:"+fmt.Sprint(tercero["Nit"]), &identificacionExistente)
+		if errConsultaNit == nil && len(identificacionExistente) > 0 && identificacionExistente[0]["Id"] != nil {
+			idTerceroExistente := identificacionExistente[0]["TerceroId"].(map[string]interface{})["Id"]
+			var terceroExistente map[string]interface{}
+			errTerceroExistente := request.GetJson(beego.AppConfig.String("TercerosService")+"tercero/"+fmt.Sprintf("%.f", idTerceroExistente), &terceroExistente)
+			if errTerceroExistente == nil && terceroExistente["Id"] != nil {
+				resultado = terceroExistente
+				resultado["NumeroIdentificacion"] = identificacionExistente[0]["Numero"]
+				resultado["TipoIdentificacionId"] = identificacionExistente[0]["TipoDocumentoId"].(map[string]interface{})["Id"]
+				APIResponseDTO = requestresponse.APIResponseDTO(true, 200, resultado, nil)
+				return APIResponseDTO
+			}
+			// La identificación existe pero el tercero no se pudo leer:
+			logs.Error("Error al consultar el tercero existente para el NIT ", tercero["Nit"], " ", errTerceroExistente)
+			APIResponseDTO = requestresponse.APIResponseDTO(false, 400, nil, "El NIT ya se encuentra registrado")
+			return APIResponseDTO
 		}
-		guardarpersona := map[string]interface{}{
-			"NombreCompleto": tercero["NombreCompleto"],
+		guardarpersona := models.TerceroEmpresa{
+			NombreCompleto: fmt.Sprintf("%v", tercero["NombreCompleto"]),
 			// sga_documentacion#919: la empresa se crea inactiva;
-			"Activo":              false,
-			"LugarOrigen":         tercero["Pais"].(map[string]interface{})["Id"].(float64),
-			"TipoContribuyenteId": TipoContribuyenteId, // Persona natural actualmente tiene ese id en el api
+			Activo:              false,
+			LugarOrigen:         int(tercero["Pais"].(map[string]interface{})["Id"].(float64)),
+			TipoContribuyenteId: models.IdWrapper{Id: 2}, // Persona juríduca
 		}
 		errPersona := request.SendJson(beego.AppConfig.String("TercerosService")+"tercero", "POST", &terceroPost, guardarpersona)
 
@@ -603,13 +619,14 @@ func NuevoTercero(data []byte) (APIResponseDTO requestresponse.APIResponse) {
 				}
 				// si el pais es Colombia (48 ubicaciones->lugar) se calcula el dígito de verificación
 				verificacion := 0
-				if lugar, ok := guardarpersona["LugarOrigen"].(float64); ok && lugar == 48 {
+				if guardarpersona.LugarOrigen == 48 {
 					verificacion = helpers.CalcularDigitoVerificacion(tercero["Nit"].(string))
 				}
 				identificaciontercero := models.IdentificacionTercero{
 					Numero:             fmt.Sprint(tercero["Nit"]),
 					DigitoVerificacion: verificacion,
-					Activo:             true,
+					// la identificación de la empresa también se crea inactiva junto con el tercero.
+					Activo: false,
 					TipoDocumentoId: models.IdWrapper{
 						Id: 7,
 					},

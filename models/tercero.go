@@ -78,6 +78,16 @@ type TerceroId struct {
 	UsuarioWSO2         string              `json:"UsuarioWSO2"`
 }
 
+// TerceroEmpresa model: payload para crear un tercero de tipo empresa en el
+// CRUD. Solo los campos requeridos en la creación; la relación por Id, como
+// en IdentificacionTercero.
+type TerceroEmpresa struct {
+	NombreCompleto      string    `json:"NombreCompleto"`
+	Activo              bool      `json:"Activo"`
+	LugarOrigen         int       `json:"LugarOrigen"`
+	TipoContribuyenteId IdWrapper `json:"TipoContribuyenteId"`
+}
+
 // TipoDocumentoId model
 type TipoDocumentoId struct {
 	Activo            bool       `json:"Activo"`

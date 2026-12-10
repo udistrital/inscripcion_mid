@@ -120,7 +120,8 @@ func GetInfoEmpresa(idEmpresa string) (APIResponseDTO requestresponse.APIRespons
 	partes := strings.Split(idEmpresa, "-")
 	numeroNit := partes[0]
 
-	endpoit := "datos_identificacion?query=TipoDocumentoId__Id:7,Activo:true,Numero:" + numeroNit
+	// Se modifica query para incluir personas juridicas inactivas
+	endpoit := "datos_identificacion?query=TipoDocumentoId__Id:7,Numero:" + numeroNit
 
 	//GET que asocia el nit con la empresa
 	errNit := request.GetJson(beego.AppConfig.String("TercerosService")+endpoit, &empresa)
@@ -383,9 +384,10 @@ func GetExperienciaLaboralByPersona(idTercero string) (APIResponseDTO requestres
 			var endpoint string
 			if strings.Contains(fmt.Sprintf("%v", experiencia["Nit"]), "-") {
 				var auxNit = strings.Split(fmt.Sprintf("%v", experiencia["Nit"]), "-")
-				endpoint = "datos_identificacion?query=TipoDocumentoId__Id:7,Activo:true,Numero:" + auxNit[0] + ",DigitoVerificacion:" + auxNit[1]
+				endpoint = "datos_identificacion?query=TipoDocumentoId__Id:7,Numero:" + auxNit[0] + ",DigitoVerificacion:" + auxNit[1]
 			} else {
-				endpoint = "datos_identificacion?query=TipoDocumentoId__Id:7,Activo:true,Numero:" + fmt.Sprintf("%v", experiencia["Nit"])
+				// la identificación de las empresas se crea inactiva junto con el tercero;
+				endpoint = "datos_identificacion?query=TipoDocumentoId__Id:7,Numero:" + fmt.Sprintf("%v", experiencia["Nit"])
 			}
 
 			errDatosIdentificacion := request.GetJson(beego.AppConfig.String("TercerosService")+endpoint, &empresa)
